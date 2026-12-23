@@ -5,3 +5,13 @@ Use Windows x64 and Microsoft Edge WebView2 Runtime. Use the .NET Framework C# c
 From this repository, run **Build.ps1** in PowerShell. The wrapper compiles the Windows Forms host and embeds its branding resources. Edit the files under **Source**, then rebuild.
 
 Keep licence notices with redistributed code and binaries.
+
+## Interface (0.6)
+
+**Source/Home.cs** holds the bar, the Home page, the tab drawing and the appearances. Colours, studio plates, lettering, buttons and menu drawing are in **Source/Look/JagoLook.cs**, which Workscape shares with Companion: edit it in `Jago-Suite/Suite/Look` and run `sync.cjs` there. App icons come from `icons.cjs` in the same folder.
+
+Pass dialogs through `Dressed(form)` before showing them so they take the current appearance. A button whose `Tag` is `go` is the amber next step.
+
+When Workscape runs from its own repository with the other repositories beside it, it opens the studios built there. Installed and portable copies are unaffected.
+
+`Jago-Workscape.exe --test <new folder>` runs the full check against real studios. A file such as `lifecycle-only.txt`, `scrolling-only.txt`, `quick-access-only.txt`, `branding-only.txt`, `manager-only.txt`, `pulse-only.txt` or `keyboard-only.txt` in that folder picks one part. Set `JAGO_SUITE_ROOT` to a folder inside it so your own workspace is not touched.
