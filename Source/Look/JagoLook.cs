@@ -18,6 +18,8 @@ sealed class JagoSkin {
   static JagoSkin Make(string name, string panel, string well, string text, string quiet, string rule, string fill, string bar, string go, string pick, string craft) {
     return new JagoSkin { Name = name, Panel = C(panel), Well = C(well), Text = C(text), Quiet = C(quiet), Rule = C(rule), Fill = C(fill), Bar = C(bar), BarText = Color.White, Go = C(go), GoText = C("#14252b"), Pick = C(pick), Craft = C(craft) };
   }
+  // For windows that carry five colours: well, panel, text, quiet text and accent.
+  internal static JagoSkin From(Color[] p) { return new JagoSkin { Name = "", Well = p[0] == p[1] ? JagoLook.Mix(p[1], p[2], .08f) : p[0], Panel = p[1], Text = p[2], Quiet = p[3], Pick = p[4], Rule = JagoLook.Mix(p[1], p[2], .16f), Fill = JagoLook.Mix(p[1], p[4], .3f), Bar = p[1], BarText = p[2], Go = C("#f2b12c"), GoText = C("#14252b"), Craft = p[4] }; }
   // Values match look.css. The bar is ink, the logo's outline colour, unless the appearance has its own.
   internal static JagoSkin For(string name) {
     switch ((name ?? "").ToLowerInvariant()) {
@@ -170,7 +172,21 @@ static class JagoLook {
     Action set = () => { try { int dark = back.GetBrightness() < .5f ? 1 : 0, b = ColorTranslator.ToWin32(back), t = ColorTranslator.ToWin32(text); DwmSetWindowAttribute(form.Handle, 20, ref dark, 4); DwmSetWindowAttribute(form.Handle, 35, ref b, 4); DwmSetWindowAttribute(form.Handle, 36, ref t, 4); } catch { } };
     if (form.IsHandleCreated) set(); else form.HandleCreated += (s, e) => set();
   }
+  // Windows draws text field borders in its own grey or white. This repaints them in the theme's colour.
+  static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, JagoFrame> frames = new System.Runtime.CompilerServices.ConditionalWeakTable<Control, JagoFrame>();
+  internal static void Frame(TextBoxBase field, Color rule) { if (field.BorderStyle == BorderStyle.None) return; field.BorderStyle = BorderStyle.FixedSingle; frames.GetValue(field, c => new JagoFrame((TextBoxBase)c)).Colour(rule); }
   internal static void ScrollBars(Control control, bool dark) { try { SetWindowTheme(control.Handle, dark ? "DarkMode_Explorer" : "Explorer", null); } catch { } }
+}
+
+sealed class JagoFrame : NativeWindow {
+  [DllImport("user32.dll")] static extern IntPtr GetWindowDC(IntPtr window);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr window, IntPtr dc);
+  readonly TextBoxBase field; Color rule;
+  internal JagoFrame(TextBoxBase control) { field = control; if (control.IsHandleCreated) AssignHandle(control.Handle); control.HandleCreated += (s, e) => AssignHandle(field.Handle); control.HandleDestroyed += (s, e) => ReleaseHandle(); }
+  internal void Colour(Color value) { rule = value; if (field.IsHandleCreated) Draw(); }
+  void Draw() { var dc = GetWindowDC(Handle); if (dc == IntPtr.Zero) return; try { using (var g = Graphics.FromHdc(dc)) using (var pen = new Pen(field.Focused ? field.ForeColor : rule)) g.DrawRectangle(pen, 0, 0, field.Width - 1, field.Height - 1); } finally { ReleaseDC(Handle, dc); } }
+  // 0xF paint, 0x85 border paint, 7 and 8 focus in and out
+  protected override void WndProc(ref Message m) { base.WndProc(ref m); if (m.Msg == 0xF || m.Msg == 0x85 || m.Msg == 7 || m.Msg == 8) Draw(); }
 }
 
 // A flat rounded button. Its colours are the usual BackColor and ForeColor.
@@ -260,6 +276,7 @@ sealed class JagoRenderer : ToolStripProfessionalRenderer {
     public override Color SeparatorDark { get { return s.Rule; } }
     public override Color SeparatorLight { get { return s.Panel; } }
   }
+  bool Flat { get { return skin.Bar == skin.Panel; } } // a strip inside a panel rather than a coloured bar
   static bool Menu(ToolStripItem item) { return item.Owner is ToolStripDropDown && !(item.Owner is ToolStripOverflow); }
   protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) { using (var b = new SolidBrush(e.ToolStrip is ToolStripDropDown && !(e.ToolStrip is ToolStripOverflow) ? skin.Panel : skin.Bar)) e.Graphics.FillRectangle(b, e.AffectedBounds); }
   protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { if (e.ToolStrip is ToolStripDropDown) using (var p = new Pen(skin.Rule)) e.Graphics.DrawRectangle(p, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1); }
@@ -272,8 +289,8 @@ sealed class JagoRenderer : ToolStripProfessionalRenderer {
     var r = new RectangleF(1, 1, e.Item.Width - 3, e.Item.Height - 3);
     bool lit = e.Item.Selected || e.Item.Pressed;
     if (Convert.ToString(e.Item.Tag) == "go") Plate(e.Graphics, r, lit ? JagoLook.Mix(skin.Go, Color.White, .2f) : skin.Go);
-    else if (chosen) Plate(e.Graphics, r, skin.Panel);
-    else if (lit && e.Item.Enabled) Plate(e.Graphics, r, JagoLook.Mix(skin.Bar, Color.White, .16f));
+    else if (chosen) Plate(e.Graphics, r, Flat ? skin.Text : skin.Panel);
+    else if (lit && e.Item.Enabled) Plate(e.Graphics, r, Flat ? skin.Well : JagoLook.Mix(skin.Bar, Color.White, .16f));
   }
   protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e) { var b = e.Item as ToolStripButton; Face(e, b != null && b.Checked); }
   protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e) { Face(e, false); }
@@ -283,7 +300,7 @@ sealed class JagoRenderer : ToolStripProfessionalRenderer {
     if (Menu(item)) return item.Enabled ? skin.Text : skin.Quiet;
     if (Convert.ToString(item.Tag) == "go") return skin.GoText;
     var b = item as ToolStripButton;
-    var ink = b != null && b.Checked ? skin.Text : skin.BarText;
+    var ink = b != null && b.Checked ? Flat ? skin.Panel : skin.Text : skin.BarText;
     return item.Enabled ? ink : JagoLook.Mix(ink, skin.Bar, .55f);
   }
   protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, Ink(e.Item), e.TextFormat); }
