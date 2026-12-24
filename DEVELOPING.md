@@ -14,4 +14,4 @@ Pass dialogs through `Dressed(form)` before showing them so they take the curren
 
 When Workscape runs from its own repository with the other repositories beside it, it opens the studios built there. Installed and portable copies are unaffected.
 
-`Jago-Workscape.exe --test <new folder>` runs the full check against real studios. A file such as `lifecycle-only.txt`, `scrolling-only.txt`, `quick-access-only.txt`, `branding-only.txt`, `manager-only.txt`, `pulse-only.txt` or `keyboard-only.txt` in that folder picks one part. Set `JAGO_SUITE_ROOT` to a folder inside it so your own workspace is not touched.
+`Jago-Workscape.exe --test <new folder>` runs the full check against real studios. A file such as `lifecycle-only.txt`, `scrolling-only.txt`, `quick-access-only.txt`, `branding-only.txt`, `manager-only.txt`, `pulse-only.txt` `projects-only.txt` (needs sample projects from every studio in the folder) or `keyboard-only.txt` in that folder picks one part. Set `JAGO_SUITE_ROOT` to a folder inside it so your own workspace is not touched.
