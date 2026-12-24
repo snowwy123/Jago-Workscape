@@ -210,7 +210,7 @@ sealed partial class WorkspaceWindow {
     ThemeChildren(home, skin.Panel, skin.Text, skin.Well);
     foreach (Control area in home.Controls) JagoLook.ScrollBars(area, skin.Dark);
     foreach (ToolStripItem item in appearanceMenu.DropDownItems) { var choice = item as ToolStripMenuItem; if (choice != null && Appearances.Contains(choice.Text)) choice.Checked = choice.Text == appearance; }
-    bar.Invalidate(true); tabs.Invalidate(true);
+    bar.Invalidate(true); tabs.Invalidate(true); if (companionSide != null) companionSide.Invalidate();
     if (save) File.WriteAllText(Path.Combine(root, "appearance.txt"), appearance);
     if (matchStudioThemes) MatchStudios();
   }
