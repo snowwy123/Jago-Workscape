@@ -140,8 +140,8 @@ sealed partial class WorkspaceWindow {
     Func<Control, int, Control> put = (c, height) => { c.Location = new Point(edge, y); if (!(c is CheckBox)) c.Size = new Size(wide, JagoLook.Px(height)); form.Controls.Add(c); y += JagoLook.Px(height); return c; };
     put(new Label { Text = "Back up your projects and notes", Font = new Font("Segoe UI Semibold", 14) }, 36);
     var about = put(new Label { Name = "backupAbout", Text = "Looking for your projects…" }, 46);
-    var notes = (CheckBox)put(new CheckBox { Name = "backupNotes", Text = "Companion notes and attachments", AutoSize = true, Checked = true }, 32);
-    var captures = (CheckBox)put(new CheckBox { Name = "backupCaptures", Text = "Captures and recordings kept with them", AutoSize = true }, 42);
+    var notes = (CheckBox)put(new JagoCheck { Name = "backupNotes", Text = "Companion notes and attachments", AutoSize = true, Checked = true }, 32);
+    var captures = (CheckBox)put(new JagoCheck { Name = "backupCaptures", Text = "Captures and recordings kept with them", AutoSize = true }, 42);
     string[] last; ReadProjectMemory().TryGetValue("backup", out last);
     string folder = last != null && last.Length > 0 && Directory.Exists(Path.GetDirectoryName(last[0])) ? Path.GetDirectoryName(last[0]) : Path.Combine(WorkspaceProgram.Test ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Jago Backups");
     put(new Label { Text = "Kept in", Font = new Font("Segoe UI Semibold", 10) }, 26);

@@ -174,19 +174,76 @@ static class JagoLook {
   }
   // Windows draws text field borders in its own grey or white. This repaints them in the theme's colour.
   static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, JagoFrame> frames = new System.Runtime.CompilerServices.ConditionalWeakTable<Control, JagoFrame>();
-  internal static void Frame(TextBoxBase field, Color rule) { if (field.BorderStyle == BorderStyle.None) return; field.BorderStyle = BorderStyle.FixedSingle; frames.GetValue(field, c => new JagoFrame((TextBoxBase)c)).Colour(rule); }
+  internal static void Frame(TextBoxBase field, Color rule) { if (field.BorderStyle == BorderStyle.None) return; field.BorderStyle = BorderStyle.FixedSingle; frames.GetValue(field, c => new JagoFrame(c)).Colour(rule); }
+  internal static void Hint(TextBoxBase field, string text) { frames.GetValue(field, c => new JagoFrame(c)).Hint = text; field.AccessibleDescription = text; field.TextChanged += (s, e) => { if (field.TextLength < 2) field.Invalidate(); }; field.Invalidate(); }
+  internal static void Frame(ListBox list, Color rule) { if (list.BorderStyle == BorderStyle.None) return; list.BorderStyle = BorderStyle.FixedSingle; frames.GetValue(list, c => new JagoFrame(c)).Colour(rule); }
   internal static void ScrollBars(Control control, bool dark) { try { SetWindowTheme(control.Handle, dark ? "DarkMode_Explorer" : "Explorer", null); } catch { } }
 }
 
 sealed class JagoFrame : NativeWindow {
   [DllImport("user32.dll")] static extern IntPtr GetWindowDC(IntPtr window);
   [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr window, IntPtr dc);
-  readonly TextBoxBase field; Color rule;
-  internal JagoFrame(TextBoxBase control) { field = control; if (control.IsHandleCreated) AssignHandle(control.Handle); control.HandleCreated += (s, e) => AssignHandle(field.Handle); control.HandleDestroyed += (s, e) => ReleaseHandle(); }
+  readonly Control field; Color rule; internal string Hint;
+  internal JagoFrame(Control control) { field = control; if (control.IsHandleCreated) AssignHandle(control.Handle); control.HandleCreated += (s, e) => AssignHandle(field.Handle); control.HandleDestroyed += (s, e) => ReleaseHandle(); }
   internal void Colour(Color value) { rule = value; if (field.IsHandleCreated) Draw(); }
-  void Draw() { var dc = GetWindowDC(Handle); if (dc == IntPtr.Zero) return; try { using (var g = Graphics.FromHdc(dc)) using (var pen = new Pen(field.Focused ? field.ForeColor : rule)) g.DrawRectangle(pen, 0, 0, field.Width - 1, field.Height - 1); } finally { ReleaseDC(Handle, dc); } }
+  void Draw() { var dc = GetWindowDC(Handle); if (dc == IntPtr.Zero) return; try { using (var g = Graphics.FromHdc(dc)) using (var pen = new Pen(field.Focused && field is TextBoxBase ? field.ForeColor : rule)) g.DrawRectangle(pen, 0, 0, field.Width - 1, field.Height - 1); } finally { ReleaseDC(Handle, dc); } }
+  // Windows draws its own hints in a grey that disappears on dark looks.
+  void DrawHint() { if (String.IsNullOrEmpty(Hint) || field.Text != "") return; using (var g = Graphics.FromHwnd(Handle)) TextRenderer.DrawText(g, Hint, field.Font, new Rectangle(1, 0, field.ClientSize.Width - 2, field.ClientSize.Height), JagoLook.Mix(field.ForeColor, field.BackColor, .38f), field.BackColor, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | (((TextBoxBase)field).Multiline ? 0 : TextFormatFlags.VerticalCenter)); }
   // 0xF paint, 0x85 border paint, 7 and 8 focus in and out
-  protected override void WndProc(ref Message m) { base.WndProc(ref m); if (m.Msg == 0xF || m.Msg == 0x85 || m.Msg == 7 || m.Msg == 8) Draw(); }
+  protected override void WndProc(ref Message m) { base.WndProc(ref m); if (m.Msg == 0xF || m.Msg == 0x85 || m.Msg == 7 || m.Msg == 8) Draw(); if (m.Msg == 0xF) DrawHint(); }
+}
+
+// A tick box in the look's own colours. Accent fills it once ticked.
+class JagoCheck : CheckBox {
+  internal Color Accent = Color.Empty, Rule = Color.Empty;
+  bool over;
+  internal JagoCheck() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); UseMnemonic = false; Cursor = Cursors.Hand; }
+  static int Side { get { return JagoLook.Px(17); } }
+  static int Gap { get { return JagoLook.Px(9); } }
+  public override Size GetPreferredSize(Size offered) {
+    int room = MaximumSize.Width > 0 ? MaximumSize.Width - Side - Gap : 0;
+    var text = TextRenderer.MeasureText(Text, Font, new Size(room > 0 ? room : int.MaxValue, 0), TextFormatFlags.NoPrefix | (room > 0 ? TextFormatFlags.WordBreak : 0));
+    return new Size(Side + Gap + text.Width + JagoLook.Px(2), Math.Max(Side, text.Height) + JagoLook.Px(6));
+  }
+  protected override void OnMouseEnter(EventArgs e) { over = true; Invalidate(); base.OnMouseEnter(e); }
+  protected override void OnMouseLeave(EventArgs e) { over = false; Invalidate(); base.OnMouseLeave(e); }
+  internal static void Box(Graphics g, RectangleF box, bool ticked, Color accent, Color rule, Color back) {
+    var old = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
+    using (var path = JagoLook.Round(box, box.Width * .28f)) {
+      if (ticked) using (var b = new SolidBrush(accent)) g.FillPath(b, path);
+      using (var p = new Pen(ticked ? accent : rule, 1.5f * JagoLook.Scale)) g.DrawPath(p, path);
+    }
+    if (ticked) {
+      float x = box.X + box.Width / 2, y = box.Y + box.Height / 2, u = box.Width * .27f;
+      using (var p = new Pen(accent.GetBrightness() > .5f ? Color.FromArgb(20, 37, 43) : Color.White, 2.2f * JagoLook.Scale) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) g.DrawLines(p, new[] { new PointF(x - u, y), new PointF(x - u * .25f, y + u * .75f), new PointF(x + u, y - u * .8f) });
+    }
+    g.SmoothingMode = old;
+  }
+  protected override void OnPaint(PaintEventArgs e) {
+    var g = e.Graphics; g.Clear(BackColor);
+    var ink = Enabled ? ForeColor : JagoLook.Mix(ForeColor, BackColor, .5f);
+    var accent = Accent.IsEmpty ? ink : Accent;
+    float side = Side - 3, top = (Height - side) / 2f;
+    Box(g, new RectangleF(1.5f, top, side, side), Checked, Enabled ? accent : JagoLook.Mix(accent, BackColor, .5f), over ? ink : JagoLook.Mix(BackColor, ink, .5f), BackColor);
+    var area = new Rectangle(Side + Gap - JagoLook.Px(3), 0, Width - Side - Gap + JagoLook.Px(3), Height);
+    TextRenderer.DrawText(g, Text, Font, area, ink, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak);
+    if (Focused && ShowFocusCues) using (var p = new Pen(JagoLook.Mix(BackColor, ink, .45f))) g.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+  }
+}
+
+// Lists drawn with room around each line and the look's own highlight instead of Windows blue.
+sealed class ThemeList:ListBox {
+ internal Color Chosen=Color.Empty;
+ internal ThemeList(){DrawMode=DrawMode.OwnerDrawFixed;IntegralHeight=false;BorderStyle=BorderStyle.FixedSingle;ItemHeight=JagoLook.Px(30);}
+ protected override void OnFontChanged(EventArgs e){base.OnFontChanged(e);ItemHeight=Math.Max(JagoLook.Px(30),Font.Height+JagoLook.Px(10));}
+ protected override void OnDrawItem(DrawItemEventArgs e){if(e.Index<0||e.Index>=Items.Count)return;using(var b=new SolidBrush(BackColor))e.Graphics.FillRectangle(b,e.Bounds);if((e.State&DrawItemState.Selected)!=0){e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;using(var path=JagoLook.Round(new RectangleF(e.Bounds.X+3,e.Bounds.Y+1,e.Bounds.Width-7,e.Bounds.Height-3),7*JagoLook.Scale))using(var b=new SolidBrush(Chosen.IsEmpty?ControlPaint.Light(BackColor,.12f):Chosen))e.Graphics.FillPath(b,path);}TextRenderer.DrawText(e.Graphics,GetItemText(Items[e.Index]),Font,new Rectangle(e.Bounds.X+JagoLook.Px(9),e.Bounds.Y,e.Bounds.Width-JagoLook.Px(16),e.Bounds.Height),ForeColor,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);}
+}
+
+class ThemeComboBox:ComboBox {
+ internal Color Rule=Color.Empty;
+ internal ThemeComboBox(){FlatStyle=FlatStyle.Flat;DrawMode=DrawMode.OwnerDrawFixed;ItemHeight=25;IntegralHeight=false;MaxDropDownItems=12;}
+ protected override void WndProc(ref Message m){base.WndProc(ref m);if((m.Msg==0xF||m.Msg==0x85||m.Msg==0x317||m.Msg==0x318)&&IsHandleCreated)try{using(var g=(m.Msg==0x317||m.Msg==0x318)&&m.WParam!=IntPtr.Zero?Graphics.FromHdc(m.WParam):Graphics.FromHwnd(Handle)){var rect=new Rectangle(ClientSize.Width-22,1,21,ClientSize.Height-2);using(var b=new SolidBrush(BackColor))g.FillRectangle(b,rect);if(!Rule.IsEmpty)using(var p=new Pen(Focused?ForeColor:Rule))g.DrawRectangle(p,0,0,Width-1,Height-1);using(var b=new SolidBrush(ForeColor)){int x=rect.X+10,y=rect.Y+rect.Height/2;g.FillPolygon(b,new[]{new Point(x-4,y-2),new Point(x+4,y-2),new Point(x,y+2)});}}}catch{}}
+ protected override void OnDrawItem(DrawItemEventArgs e){if(e.Index<0)return;bool selected=(e.State&DrawItemState.Selected)!=0;Color fill=selected?ControlPaint.Light(BackColor,.12f):BackColor;using(var b=new SolidBrush(fill))e.Graphics.FillRectangle(b,e.Bounds);TextRenderer.DrawText(e.Graphics,Convert.ToString(Items[e.Index]),Font,new Rectangle(e.Bounds.X+7,e.Bounds.Y+3,e.Bounds.Width-14,e.Bounds.Height-4),ForeColor,TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter);}
 }
 
 // A flat rounded button. Its colours are the usual BackColor and ForeColor.

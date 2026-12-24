@@ -261,7 +261,8 @@ sealed partial class WorkspaceWindow {
     var list = new FlowLayoutPanel { Name = "projectList", Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(JagoLook.Px(24), JagoLook.Px(4), JagoLook.Px(12), JagoLook.Px(12)) };
     var top = new Panel { Dock = DockStyle.Top, Height = JagoLook.Px(72) };
     var search = new TextBox { Name = "projectSearch", AccessibleName = "Find a project, or words inside one", Text = find, Font = new Font("Segoe UI", 12), Location = new Point(JagoLook.Px(24), JagoLook.Px(20)), Width = JagoLook.Px(330) };
-    var kind = new ComboBox { Name = "projectKind", AccessibleName = "Studio", DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 11), Location = new Point(JagoLook.Px(370), JagoLook.Px(20)), Width = JagoLook.Px(190) };
+    JagoLook.Hint(search, "Find a name, or words inside…");
+    var kind = new ThemeComboBox { Name = "projectKind", AccessibleName = "Studio", DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 11), Location = new Point(JagoLook.Px(370), JagoLook.Px(20)), Width = JagoLook.Px(190) };
     var count = new Label { AutoSize = true, Location = new Point(JagoLook.Px(578), JagoLook.Px(26)) };
     var keys = new[] { "" }.Concat(projects.Select(p => p.Studio).Distinct()).Concat(JagoNotes.Home() == null ? new string[0] : new[] { "companion" }).ToArray();
     foreach (string key in keys) kind.Items.Add(key == "" ? "Every studio" : key == "companion" ? "Companion notes" : ProjectStudio(key));

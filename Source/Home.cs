@@ -235,7 +235,30 @@ sealed partial class WorkspaceWindow {
     foreach (Control child in parent.Controls) ThemeChildren(child, parent.BackColor, fg, card == parent.BackColor ? JagoLook.Mix(card, fg, .08f) : card);
   }
   // Dialogs take the current appearance just before they open.
-  Form Dressed(Form form) { form.Font = Font; ThemeChildren(form, skin.Panel, skin.Text, skin.Well); JagoLook.TitleBar(form, skin.Bar, skin.BarText); return form; }
+  Form Dressed(Form form) { form.Font = Font; ThemeChildren(form, skin.Panel, skin.Text, skin.Well); Finish(form); JagoLook.TitleBar(form, skin.Bar, skin.BarText); if (form.Icon == null || !form.ShowIcon || form.Owner == null) form.Icon = Icon; return form; }
+  void Finish(Control parent) {
+    foreach (Control c in parent.Controls) {
+      var field = c as TextBoxBase; if (field != null) JagoLook.Frame(field, skin.Rule);
+      var choice = c as ThemeComboBox; if (choice != null) { choice.Rule = skin.Rule; choice.BackColor = skin.Panel; }
+      var tick = c as JagoCheck; if (tick != null) tick.Accent = skin.Pick;
+      var list = c as ThemeList; if (list != null) { list.Chosen = skin.Fill; list.BackColor = skin.Panel; JagoLook.Frame(list, skin.Rule); }
+      Finish(c);
+    }
+  }
+  // A question in Workscape's own look, in place of a Windows message box. The last answer is the suggested one.
+  DialogResult Ask(string title, string message, params KeyValuePair<string, DialogResult>[] answers) {
+    using (var form = new Form { Text = title, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(JagoLook.Px(540), JagoLook.Px(190)), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, BackColor = BackColor, ForeColor = ForeColor }) {
+      var row = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = JagoLook.Px(62), Padding = new Padding(12, 8, 12, 8), FlowDirection = FlowDirection.RightToLeft };
+      foreach (var answer in answers.Reverse()) {
+        var b = new JagoButton { Text = answer.Key, DialogResult = answer.Value, AutoSize = true, Tag = answer.Key == answers.Last().Key ? "go" : null }; row.Controls.Add(b);
+        if (answer.Value == DialogResult.Cancel) form.CancelButton = b;
+      }
+      form.AcceptButton = (Button)row.Controls[0];
+      form.Controls.Add(new Label { Text = message, Dock = DockStyle.Fill, Padding = new Padding(20, 20, 20, 8), UseMnemonic = false }); form.Controls.Add(row);
+      return Dressed(form).ShowDialog(this);
+    }
+  }
+  static KeyValuePair<string, DialogResult> Answer(string text, DialogResult result) { return new KeyValuePair<string, DialogResult>(text, result); }
 
   Rectangle TabClose(Rectangle tab) { int size = JagoLook.Px(24); return new Rectangle(tab.Right - size - JagoLook.Px(8), tab.Top + (tab.Height - size) / 2, size, size); }
   void DrawTab(Graphics g, int index, Rectangle bounds) {
