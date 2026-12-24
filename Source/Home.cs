@@ -142,6 +142,8 @@ sealed partial class WorkspaceWindow {
     grid.Controls.Add(HomeStudio("companion", "Companion", "Notes, tasks and capture", () => Add("companion")));
     content.Controls.Add(grid);
 
+    SetupProjects(content);
+
     content.Controls.Add(HomeHeading("Start with a pair"));
     var pairs = new FlowLayoutPanel { Margin = Padding.Empty };
     foreach (var pair in new[] { Tuple.Create("Artwork on materials", "library", "material"), Tuple.Create("Patterns on surfaces", "repeat", "material"), Tuple.Create("Drawings to print", "wobble", "dither"), Tuple.Create("A world and its sound", "worldbuilding", "music"), Tuple.Create("Music and its film", "music", "pulse") }) {
@@ -173,15 +175,17 @@ sealed partial class WorkspaceWindow {
       head.Width = width;
       ask.Width = Math.Max(10, width - ask.Left);
       Tile(grid, width, gap, 218, 118);
+      TileProjects(width, gap);
       Tile(pairs, width, gap, 218, 88);
       more.Width = width - more.Left + gap;
       more.Height = more.GetPreferredSize(new Size(more.Width, 0)).Height;
       rest.Size = new Size(width, Math.Max(more.Height, JagoLook.Px(96)));
-      content.Height = content.Padding.Vertical + content.Controls.Cast<Control>().Sum(c => c.Height + c.Margin.Vertical);
+      content.Height = content.Padding.Vertical + content.Controls.Cast<Control>().Where(c => c != projectRow && c != projectHead || projects.Count > 0).Sum(c => c.Height + c.Margin.Vertical);
       // Windows skips the scroll range while a resize is in progress, so set it straight after.
       if (viewport.IsHandleCreated && viewport.VerticalScroll.Maximum != content.Height) BeginInvoke(new Action(() => { if (!viewport.IsDisposed) { viewport.AutoScrollMinSize = Size.Empty; viewport.AutoScrollMinSize = new Size(0, content.Height); } }));
     };
     viewport.Resize += (s, e) => layout();
+    layoutHome = layout;
     layout();
   }
   // Fills the width with equal tiles, at most five to a row.
