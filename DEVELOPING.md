@@ -6,6 +6,10 @@ From this repository, run **Build.ps1** in PowerShell. The wrapper compiles the 
 
 Keep licence notices with redistributed code and binaries.
 
+## Search and backup (0.8)
+
+**Source/ProjectSearch.cs** reads the words people wrote out of project files (names, lettering, notes, descriptions) and Companion notes, on demand and in memory only. **Source/Backup.cs** writes one dated ZIP with a SHA-256 for every file, reads it all back before the file takes its final name, and restores only to a new folder.
+
 ## Interface (0.6)
 
 **Source/Home.cs** holds the bar, the Home page, the tab drawing and the appearances. Colours, studio plates, lettering, buttons and menu drawing are in **Source/Look/JagoLook.cs**, which Workscape shares with Companion: edit it in `Jago-Suite/Suite/Look` and run `sync.cjs` there. App icons come from `icons.cjs` in the same folder.

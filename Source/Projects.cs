@@ -37,13 +37,13 @@ static class JagoProjectFinder {
     } catch { return null; }
   }
   // Stops at a set number of folders and a set time, and never follows links to other places.
-  internal static void Look(string folder, int deep, Dictionary<string, JagoProjectFile> found, Stopwatch clock, ref int folders) {
-    if (clock.ElapsedMilliseconds > 4000 || folders++ > 4000 || found.Count > 600) return;
+  internal static void Look(string folder, int deep, Dictionary<string, JagoProjectFile> found, Stopwatch clock, ref int folders, bool all = false) {
+    if (clock.ElapsedMilliseconds > (all ? 60000 : 4000) || folders++ > (all ? 60000 : 4000) || found.Count > (all ? 10000 : 600)) return;
     try {
       foreach (string path in Directory.EnumerateFiles(folder, "*.jago*")) { var item = At(path); if (item != null) found[item.Path] = item; }
       if (deep > 0) foreach (var child in new DirectoryInfo(folder).EnumerateDirectories()) {
         if ((child.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System)) != 0 || child.Name.StartsWith(".") || child.Name == "node_modules") continue;
-        Look(child.FullName, deep - 1, found, clock, ref folders);
+        Look(child.FullName, deep - 1, found, clock, ref folders, all);
       }
     } catch (UnauthorizedAccessException) { } catch (IOException) { }
   }
@@ -66,16 +66,16 @@ static class JagoProjectFinder {
       }
     } catch { } finally { if (shell != null) Marshal.ReleaseComObject(shell); }
   }
-  internal static List<JagoProjectFile> Find(IEnumerable<string> known, string only) {
+  internal static List<JagoProjectFile> Find(IEnumerable<string> known, string only, bool all = false) {
     var found = new Dictionary<string, JagoProjectFile>(StringComparer.OrdinalIgnoreCase);
     var clock = Stopwatch.StartNew();
     int folders = 0;
     foreach (string path in known) { var item = At(path); if (item != null) found[item.Path] = item; }
-    if (only != null) Look(only, 3, found, clock, ref folders);
+    if (only != null) Look(only, all ? 8 : 3, found, clock, ref folders, all);
     else {
       Shortcuts(found);
       string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-      foreach (string place in new[] { Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), System.IO.Path.Combine(home, "Downloads"), Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), Environment.GetFolderPath(Environment.SpecialFolder.MyMusic) }.Where(p => !String.IsNullOrEmpty(p) && Directory.Exists(p)).Distinct(StringComparer.OrdinalIgnoreCase)) Look(place, 3, found, clock, ref folders);
+      foreach (string place in new[] { Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), System.IO.Path.Combine(home, "Downloads"), Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), Environment.GetFolderPath(Environment.SpecialFolder.MyMusic) }.Where(p => !String.IsNullOrEmpty(p) && Directory.Exists(p)).Distinct(StringComparer.OrdinalIgnoreCase)) Look(place, all ? 8 : 3, found, clock, ref folders, all);
     }
     return found.Values.OrderByDescending(p => p.When).ToList();
   }
@@ -101,6 +101,7 @@ sealed class JagoProjectCard : JagoButton {
   internal readonly JagoProjectFile Project;
   readonly string studio;
   Bitmap image;
+  internal string Inside; // words found within the project, shown in place of the studio
   internal JagoProjectCard(JagoProjectFile project, string studioName) {
     Project = project; studio = studioName; Text = project.Name; Name = "project";
     AccessibleName = project.Name + ", " + studioName + ", " + Ago(project.When);
@@ -143,7 +144,7 @@ sealed class JagoProjectCard : JagoButton {
     int pad = (int)(12 * z), top = Height - foot + (int)(5 * z), line = (int)(20 * z);
     TextRenderer.DrawText(g, Text, Font, new Rectangle(pad, top, Width - pad * 2, line), ForeColor, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     using (var dot = JagoLook.Round(new RectangleF(pad + 3, top + line + 5 * z, 10 * z, 10 * z), 3 * z)) using (var b = new SolidBrush(plate.Bar)) { g.SmoothingMode = SmoothingMode.AntiAlias; g.FillPath(b, dot); }
-    using (var small = new Font("Segoe UI", 9)) TextRenderer.DrawText(g, studio + "  ·  " + Ago(Project.When), small, new Rectangle(pad + (int)(16 * z), top + line, Width - pad * 2 - (int)(16 * z), line), JagoLook.Mix(ForeColor, BackColor, .25f), TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    using (var small = new Font("Segoe UI", 9)) TextRenderer.DrawText(g, Inside ?? studio + "  ·  " + Ago(Project.When), small, new Rectangle(pad + (int)(16 * z), top + line, Width - pad * 2 - (int)(16 * z), line), JagoLook.Mix(ForeColor, BackColor, .25f), TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
   }
 }
 
@@ -172,7 +173,10 @@ sealed partial class WorkspaceWindow {
     var all = new JagoButton { Name = "allProjects", Text = "All projects…", Font = new Font("Segoe UI Semibold", 10), Size = new Size(JagoLook.Px(122), JagoLook.Px(36)), Top = JagoLook.Px(2) };
     all.Click += (s, e) => ShowProjects();
     projectHead.Controls.Add(all);
-    projectHead.Resize += (s, e) => all.Left = projectHead.Width - all.Width;
+    var find = new JagoButton { Name = "findProjects", Text = "Find…", AccessibleDescription = "Look for a name, or for words inside your projects and notes. Ctrl F", Font = new Font("Segoe UI Semibold", 10), Size = new Size(JagoLook.Px(84), JagoLook.Px(36)), Top = JagoLook.Px(2) };
+    find.Click += (s, e) => ShowProjects();
+    projectHead.Controls.Add(find);
+    projectHead.Resize += (s, e) => { all.Left = projectHead.Width - all.Width; find.Left = all.Left - find.Width - JagoLook.Px(8); };
     projectRow = new FlowLayoutPanel { Name = "projectRow", Margin = Padding.Empty, Visible = false, WrapContents = true };
     content.Controls.Add(projectHead);
     content.Controls.Add(projectRow);
@@ -238,7 +242,7 @@ sealed partial class WorkspaceWindow {
     var menu = new ContextMenuStrip();
     menu.Items.Add("Open", null, (s, e) => open());
     menu.Items.Add("Show in its folder", null, (s, e) => { try { Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + project.Path + "\"") { UseShellExecute = true }); } catch (Exception error) { SetStatus(error.Message); } });
-    menu.Items.Add("Leave off this page", null, (s, e) => { NoteProject("hidden", project.Path); SetStatus(project.Name + " is no longer shown here. The file has not been touched."); if (dialog != null) card.Dispose(); FindProjects(true); });
+    if (project.Studio != "companion") menu.Items.Add("Leave off this page", null, (s, e) => { NoteProject("hidden", project.Path); SetStatus(project.Name + " is no longer shown here. The file has not been touched."); if (dialog != null) card.Dispose(); FindProjects(true); });
     menu.Opening += (s, e) => menu.Renderer = new JagoRenderer(skin);
     card.ContextMenuStrip = menu;
     card.Disposed += (s, e) => { if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(menu.Dispose)); else menu.Dispose(); };
@@ -252,23 +256,31 @@ sealed partial class WorkspaceWindow {
     projectHead.Width = width;
   }
 
-  Form ProjectsDialog() {
+  Form ProjectsDialog(string find = "") {
     var form = new Form { Text = "All projects", ClientSize = new Size(JagoLook.Px(1000), JagoLook.Px(700)), MinimumSize = new Size(JagoLook.Px(620), JagoLook.Px(460)), StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, ShowIcon = false, KeyPreview = true };
     var list = new FlowLayoutPanel { Name = "projectList", Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(JagoLook.Px(24), JagoLook.Px(4), JagoLook.Px(12), JagoLook.Px(12)) };
     var top = new Panel { Dock = DockStyle.Top, Height = JagoLook.Px(72) };
-    var search = new TextBox { Name = "projectSearch", AccessibleName = "Find a project", Font = new Font("Segoe UI", 12), Location = new Point(JagoLook.Px(24), JagoLook.Px(20)), Width = JagoLook.Px(330) };
+    var search = new TextBox { Name = "projectSearch", AccessibleName = "Find a project, or words inside one", Text = find, Font = new Font("Segoe UI", 12), Location = new Point(JagoLook.Px(24), JagoLook.Px(20)), Width = JagoLook.Px(330) };
     var kind = new ComboBox { Name = "projectKind", AccessibleName = "Studio", DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 11), Location = new Point(JagoLook.Px(370), JagoLook.Px(20)), Width = JagoLook.Px(190) };
     var count = new Label { AutoSize = true, Location = new Point(JagoLook.Px(578), JagoLook.Px(26)) };
-    var keys = new[] { "" }.Concat(projects.Select(p => p.Studio).Distinct()).ToArray();
-    foreach (string key in keys) kind.Items.Add(key == "" ? "Every studio" : ProjectStudio(key));
+    var keys = new[] { "" }.Concat(projects.Select(p => p.Studio).Distinct()).Concat(JagoNotes.Home() == null ? new string[0] : new[] { "companion" }).ToArray();
+    foreach (string key in keys) kind.Items.Add(key == "" ? "Every studio" : key == "companion" ? "Companion notes" : ProjectStudio(key));
     kind.SelectedIndex = 0;
     top.Controls.Add(search); top.Controls.Add(kind); top.Controls.Add(count);
     form.Controls.Add(list); form.Controls.Add(top);
     Action size = () => { int room = list.ClientSize.Width - list.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth, gap = JagoLook.Px(12), across = Math.Max(1, (room + gap) / (JagoLook.Px(210) + gap)); foreach (Control c in list.Controls) c.Size = new Size((room + gap) / across - gap, JagoLook.Px(172)); };
+    int searching = 0;
+    form.FormClosed += (s, e) => searching++;
     Action fill = () => {
+      int turn = ++searching;
       string words = search.Text.Trim(), chosen = keys[Math.Max(0, kind.SelectedIndex)];
-      var match = projects.Where(p => (chosen == "" || p.Studio == chosen) && (words == "" || p.Name.IndexOf(words, StringComparison.CurrentCultureIgnoreCase) >= 0)).ToList();
-      count.Text = match.Count == 0 ? "Nothing matches" : match.Count + (match.Count == 1 ? " project" : " projects") + (match.Count > 90 ? ", newest 90 shown" : "");
+      var wanted = words.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+      // Notes join in once there is something to look for, or when they are asked for.
+      var pool = projects.Concat(chosen == "companion" || wanted.Length > 0 ? JagoNotes.All() : new List<JagoProjectFile>()).Where(p => chosen == "" || p.Studio == chosen).ToList();
+      var match = pool.Where(p => wanted.All(w => p.Name.IndexOf(w, StringComparison.CurrentCultureIgnoreCase) >= 0)).ToList();
+      int total = match.Count;
+      Action<bool> tell = looking => count.Text = (total == 0 ? looking ? "Looking inside…" : "Nothing matches" : total + (total == 1 ? " found" : " found") + (total > 90 ? ", 90 shown" : looking ? ", still looking inside…" : ""));
+      tell(wanted.Length > 0);
       list.SuspendLayout();
       foreach (Control c in list.Controls.Cast<Control>().ToArray()) c.Dispose();
       foreach (var project in match.Take(90)) list.Controls.Add(ProjectCard(project, form));
@@ -276,6 +288,27 @@ sealed partial class WorkspaceWindow {
       ThemeChildren(list, skin.Panel, skin.Text, skin.Well);
       list.ResumeLayout();
       LoadPictures(list.Controls.OfType<JagoProjectCard>().ToArray());
+      if (wanted.Length == 0) return;
+      // Then the words inside everything else, newest first, each added as it is found.
+      var rest = pool.Except(match).OrderByDescending(p => p.When).ToList();
+      new Thread(() => {
+        foreach (var project in rest) {
+          if (turn != searching) return;
+          string around;
+          if (!JagoProjectWords.Match(project.Name, JagoProjectWords.Of(project.Path), wanted, out around)) continue;
+          var hit = project;
+          try { form.BeginInvoke(new Action(() => {
+            if (turn != searching || form.IsDisposed) return;
+            total++; tell(true);
+            if (list.Controls.Count >= 90) return;
+            var card = ProjectCard(hit, form); card.Inside = around;
+            card.AccessibleName += ", " + around;
+            list.Controls.Add(card); size(); ThemeChildren(card, skin.Well, skin.Text, skin.Well);
+            LoadPictures(new[] { card });
+          })); } catch { return; }
+        }
+        try { form.BeginInvoke(new Action(() => { if (turn == searching && !form.IsDisposed) tell(false); })); } catch { }
+      }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }.Start();
     };
     var wait = new System.Windows.Forms.Timer { Interval = 180 };
     wait.Tick += (s, e) => { wait.Stop(); fill(); };
@@ -290,9 +323,10 @@ sealed partial class WorkspaceWindow {
     fill();
     return form;
   }
-  void ShowProjects() { using (var form = ProjectsDialog()) form.ShowDialog(this); }
+  void ShowProjects(string find = "") { using (var form = ProjectsDialog(find)) form.ShowDialog(this); }
 
   async System.Threading.Tasks.Task OpenProject(string file) {
+    if (Path.GetExtension(file).Equals(".md", StringComparison.OrdinalIgnoreCase)) { try { var tab = Add("companion"); if (tab != null) Command(tab, "note", new Dictionary<string, object> { { "path", file } }); } catch (Exception e) { SetStatus(e.Message); } return; }
     if (Path.GetExtension(file).Equals(".jagoworkspace", StringComparison.OrdinalIgnoreCase)) { await OpenWorkspace(file); return; }
     try {
       string key;
@@ -330,7 +364,13 @@ sealed partial class WorkspaceWindow {
         check(list.Controls.Count == 7, "All projects lists everything");
         Find<TextBox>(form, c => c.Name == "projectSearch").Text = projects[0].Name; await System.Threading.Tasks.Task.Delay(400);
         check(list.Controls.Count == 1, "Search finds one by name");
+        Find<TextBox>(form, c => c.Name == "projectSearch").Text = "zanzibar"; await System.Threading.Tasks.Task.Delay(1500);
+        check(list.Controls.Count == 2 && list.Controls.OfType<JagoProjectCard>().All(c => c.Inside != null && c.Inside.IndexOf("zanzibar", StringComparison.OrdinalIgnoreCase) >= 0), "Search finds words inside a project and a note: " + list.Controls.Count);
+        using (var image = new Bitmap(form.Width, form.Height)) { form.DrawToBitmap(image, new Rectangle(0, 0, form.Width, form.Height)); image.Save(Path.Combine(WorkspaceProgram.Test, "projects-inside.png")); }
+        Find<TextBox>(form, c => c.Name == "projectSearch").Text = "iVBORw0KGgo"; await System.Threading.Tasks.Task.Delay(1500);
+        check(list.Controls.Count == 0, "Picture data is not searched");
       }
+      await BackupTest(check);
       string gone = projects[0].Path;
       NoteProject("hidden", gone); FindProjects(true);
       for (int i = 0; i < 60 && projects.Count == 7; i++) await System.Threading.Tasks.Task.Delay(50);

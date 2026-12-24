@@ -165,6 +165,7 @@ sealed partial class WorkspaceWindow {
       foreach (var path in json.Deserialize<string[]>(ReadShared(recent)).Take(5).Where(File.Exists)) { string file = path; more.Controls.Add(HomeButton(Path.GetFileNameWithoutExtension(file), async () => await OpenWorkspace(file))); }
     } catch { }
     more.Controls.Add(HomeButton("Recover a previous session…", Recover));
+    more.Controls.Add(HomeButton("Back up your projects…", ShowBackup));
     more.Controls.Add(HomeButton("Manage studios & versions…", () => ManageStudios()));
     content.Controls.Add(rest);
 
