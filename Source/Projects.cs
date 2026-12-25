@@ -332,7 +332,7 @@ sealed partial class WorkspaceWindow {
     try {
       string key;
       if (!JagoProjectFinder.Kinds.TryGetValue(Path.GetExtension(file), out key)) throw new InvalidDataException("This is not a Jago project.");
-      if (key == "workshop") LaunchWorkshop(file);
+      if (key == "workshop" && !WorkshopTabs()) LaunchWorkshop(file);
       else {
         if (new FileInfo(file).Length > 100000000) throw new Exception("Project exceeds 100 MB.");
         if (Add(key, json.DeserializeObject(ReadShared(file))) == null) return;

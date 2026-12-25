@@ -3,8 +3,8 @@ using System;using System.IO;using System.Linq;using System.Drawing;using System
 sealed partial class WorkspaceWindow {
  readonly Dictionary<string,string> studioChoices=new Dictionary<string,string>();
  string ChoicesFile {get{return Path.Combine(root,"studio-locations.json");}}
- string StudioDirectory(string key){return key=="music"?"Music-SFX":key=="library"?"Library-Production":char.ToUpper(key[0])+key.Substring(1);}
- string[] StudioNames(string key){string label=key=="music"?"Sound":key=="library"?"Library":key=="worldbuilding"?"World":StudioDirectory(key);return new[]{"Jago-"+label+".exe","Jago-"+StudioDirectory(key)+"-Studio.exe"};}
+ string StudioDirectory(string key){return key=="music"?"Music-SFX":key=="library"?"Library-Production":key=="workshop"?"3D-Workshop":char.ToUpper(key[0])+key.Substring(1);}
+ string[] StudioNames(string key){if(key=="workshop")return new[]{"Jago-3D-Workshop.exe"};string label=key=="music"?"Sound":key=="library"?"Library":key=="worldbuilding"?"World":StudioDirectory(key);return new[]{"Jago-"+label+".exe","Jago-"+StudioDirectory(key)+"-Studio.exe"};}
  string InstalledExe(string key){try{string channel=File.Exists(Path.Combine(bundle,"installer-preview.txt"))?"Preview":"Stable";using(var k=Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Software\\Jago Suite\\"+channel+"\\Components\\"+key)){string path=k==null?null:k.GetValue("Executable") as string;if(path!=null){ValidateStudio(key,path);return Path.GetFullPath(path);}}}catch{}return null;}
  // In the development workspace the studio repositories sit side by side, so Workscape opens the ones just built.
  string SiblingExe(string key){try{string github=Path.GetDirectoryName(bundle.TrimEnd('\\')),label=key=="workshop"?"3D":studios[key];if(github==null||!File.Exists(Path.Combine(bundle,"Source","Workspace.cs")))return null;string folder=key=="companion"?"Jago-Companion":key=="workshop"?"Jago-3D-Workshop":"Jago-"+label+"-Studio",path=Path.Combine(github,folder,key=="workshop"?"Jago-3D-Workshop.exe":"Jago-"+label+".exe");return File.Exists(path)?path:null;}catch{return null;}}

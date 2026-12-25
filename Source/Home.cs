@@ -39,7 +39,6 @@ sealed partial class WorkspaceWindow {
     var add = new ToolStripDropDownButton("+ Studio");
     add.DropDown.ImageScalingSize = new Size(JagoLook.Px(20), JagoLook.Px(20));
     foreach (var s in studios) { string key = s.Key; add.DropDownItems.Add(s.Value, StudioDot(key), (a, b) => Add(key)); }
-    add.DropDownItems.Add("3D Workshop · separate window", StudioDot("workshop"), (a, b) => LaunchWorkshop());
     add.DropDownItems.Add(new ToolStripSeparator());
     add.DropDownItems.Add("Manage studios…", null, (a, b) => ManageStudios());
     BarItem(add);
@@ -138,7 +137,7 @@ sealed partial class WorkspaceWindow {
       if (key == "pulse") card.Name = "pulseHome";
       grid.Controls.Add(card);
     }
-    grid.Controls.Add(HomeStudio("workshop", "3D Workshop", "Stage 3D scenes in a separate window", () => LaunchWorkshop()));
+    grid.Controls.Add(HomeStudio("workshop", "3D Workshop", "3D scenes, models and prints", () => Add("workshop")));
     grid.Controls.Add(HomeStudio("companion", "Companion", "Notes, tasks and capture", () => Add("companion")));
     content.Controls.Add(grid);
 
