@@ -119,7 +119,7 @@ sealed partial class WorkspaceWindow {
     using (var stream = typeof(WorkspaceWindow).Assembly.GetManifestResourceStream("Jago.Icon.suite-logo.png"))
       if (stream != null) using (var source = Image.FromStream(stream)) {
         approvedSuiteLogo = new Bitmap(source);
-        head.Controls.Add(new PictureBox { Tag = "suite-logo", Image = OutlinedLogo(approvedSuiteLogo, ForeColor), SizeMode = PictureBoxSizeMode.Zoom, Bounds = new Rectangle(-JagoLook.Px(6), 0, JagoLook.Px(212), JagoLook.Px(106)), TabStop = false });
+        head.Controls.Add(new PictureBox { Tag = "suite-logo", SizeMode = PictureBoxSizeMode.Zoom, Bounds = new Rectangle(-JagoLook.Px(6), 0, JagoLook.Px(212), JagoLook.Px(106)), TabStop = false });
       }
     var ask = new Label { Name = "homeQuestion", AccessibleName = "What would you like to make?", Bounds = new Rectangle(JagoLook.Px(232), JagoLook.Px(20), JagoLook.Px(700), JagoLook.Px(42)) };
     ask.Paint += (s, e) => JagoLook.Letters(e.Graphics, "What would you like to make?", JagoLook.Px(28), new PointF(1, 4), skin.Text, skin.Text);

@@ -158,7 +158,7 @@ sealed partial class WorkspaceWindow {
 
   string ProjectStudio(string key) { return key == "workshop" ? "3D Workshop" : key == "workscape" ? "Workspace" : studios.ContainsKey(key) ? studios[key] : key; }
   string ProjectMemory { get { return Path.Combine(root, "projects.json"); } }
-  Dictionary<string, string[]> ReadProjectMemory() { try { return json.Deserialize<Dictionary<string, string[]>>(ReadShared(ProjectMemory)) ?? new Dictionary<string, string[]>(); } catch { return new Dictionary<string, string[]>(); } }
+  Dictionary<string, string[]> ReadProjectMemory() { if (!File.Exists(ProjectMemory)) return new Dictionary<string, string[]>(); try { return json.Deserialize<Dictionary<string, string[]>>(ReadShared(ProjectMemory)) ?? new Dictionary<string, string[]>(); } catch { return new Dictionary<string, string[]>(); } }
   void NoteProject(string list, string path, bool add = true) {
     var memory = ReadProjectMemory();
     string[] old; memory.TryGetValue(list, out old); old = old ?? new string[0];
@@ -269,11 +269,16 @@ sealed partial class WorkspaceWindow {
     kind.SelectedIndex = 0;
     top.Controls.Add(search); top.Controls.Add(kind); top.Controls.Add(count);
     form.Controls.Add(list); form.Controls.Add(top);
-    Action size = () => { int room = list.ClientSize.Width - list.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth, gap = JagoLook.Px(12), across = Math.Max(1, (room + gap) / (JagoLook.Px(210) + gap)); foreach (Control c in list.Controls) c.Size = new Size((room + gap) / across - gap, JagoLook.Px(172)); };
+    Action size = () => { int room = list.ClientSize.Width - list.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth, gap = JagoLook.Px(12), across = Math.Max(1, (room + gap) / (JagoLook.Px(210) + gap)); var each = new Size((room + gap) / across - gap, JagoLook.Px(172)); list.SuspendLayout(); foreach (Control c in list.Controls) if (c.Size != each) c.Size = each; list.ResumeLayout(); };
     int searching = 0;
+    Action later = () => { };
+    var next = new System.Windows.Forms.Timer { Interval = 15 }; // lets typing in between groups of cards
+    next.Tick += (s, e) => { next.Stop(); later(); };
+    form.FormClosed += (s, e) => next.Dispose();
     form.FormClosed += (s, e) => searching++;
     Action fill = () => {
       int turn = ++searching;
+      next.Stop();
       string words = search.Text.Trim(), chosen = keys[Math.Max(0, kind.SelectedIndex)];
       var wanted = words.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
       // Notes join in once there is something to look for, or when they are asked for.
@@ -282,34 +287,55 @@ sealed partial class WorkspaceWindow {
       int total = match.Count;
       Action<bool> tell = looking => count.Text = (total == 0 ? looking ? "Looking inside…" : "Nothing matches" : total + (total == 1 ? " found" : " found") + (total > 90 ? ", 90 shown" : looking ? ", still looking inside…" : ""));
       tell(wanted.Length > 0);
-      list.SuspendLayout();
-      foreach (Control c in list.Controls.Cast<Control>().ToArray()) c.Dispose();
-      foreach (var project in match.Take(90)) list.Controls.Add(ProjectCard(project, form));
-      size();
-      ThemeChildren(list, skin.Panel, skin.Text, skin.Well);
-      list.ResumeLayout();
-      LoadPictures(list.Controls.OfType<JagoProjectCard>().ToArray());
-      if (wanted.Length == 0) return;
+      // The first screenful goes in at once and the rest just after, so typing never waits for all of them.
+      Action inside = () => { };
+      Action<int> put = null;
+      put = from => {
+        if (turn != searching || form.IsDisposed) return;
+        var cards = match.Take(90).Skip(from).Take(20).Select(project => ProjectCard(project, form)).ToArray();
+        list.SuspendLayout();
+        if (from == 0) foreach (Control c in list.Controls.Cast<Control>().ToArray()) c.Dispose();
+        foreach (var card in cards) { list.Controls.Add(card); ThemeChildren(card, skin.Well, skin.Text, skin.Well); }
+        size();
+        list.ResumeLayout();
+        LoadPictures(cards);
+        if (from + 20 < Math.Min(90, match.Count)) { later = () => put(from + 20); next.Start(); } else inside();
+      };
+      if (wanted.Length == 0) { put(0); return; }
       // Then the words inside everything else, newest first, each added as it is found.
       var rest = pool.Except(match).OrderByDescending(p => p.When).ToList();
-      new Thread(() => {
+      inside = () => new Thread(() => {
+        // Finds are handed over a few at a time, so the window stays smooth while many turn up.
+        var hits = new List<KeyValuePair<JagoProjectFile, string>>();
+        var since = Stopwatch.StartNew();
+        Action hand = () => {
+          if (hits.Count == 0) return;
+          var some = hits.ToArray(); hits.Clear(); since.Restart();
+          form.BeginInvoke(new Action(() => {
+            if (turn != searching || form.IsDisposed) return;
+            total += some.Length; tell(true);
+            var cards = new List<JagoProjectCard>();
+            list.SuspendLayout();
+            foreach (var hit in some.Take(90 - list.Controls.Count)) {
+              var card = ProjectCard(hit.Key, form); card.Inside = hit.Value;
+              card.AccessibleName += ", " + hit.Value;
+              list.Controls.Add(card); ThemeChildren(card, skin.Well, skin.Text, skin.Well); cards.Add(card);
+            }
+            size();
+            list.ResumeLayout();
+            if (cards.Count > 0) LoadPictures(cards.ToArray());
+          }));
+        };
         foreach (var project in rest) {
           if (turn != searching) return;
           string around;
-          if (!JagoProjectWords.Match(project.Name, JagoProjectWords.Of(project.Path), wanted, out around)) continue;
-          var hit = project;
-          try { form.BeginInvoke(new Action(() => {
-            if (turn != searching || form.IsDisposed) return;
-            total++; tell(true);
-            if (list.Controls.Count >= 90) return;
-            var card = ProjectCard(hit, form); card.Inside = around;
-            card.AccessibleName += ", " + around;
-            list.Controls.Add(card); size(); ThemeChildren(card, skin.Well, skin.Text, skin.Well);
-            LoadPictures(new[] { card });
-          })); } catch { return; }
+          if (JagoProjectWords.Match(project.Name, JagoProjectWords.Of(project.Path), wanted, out around)) hits.Add(new KeyValuePair<JagoProjectFile, string>(project, around));
+          if (hits.Count >= 12 || since.ElapsedMilliseconds > 150) try { hand(); } catch { return; }
         }
+        try { hand(); } catch { return; }
         try { form.BeginInvoke(new Action(() => { if (turn == searching && !form.IsDisposed) tell(false); })); } catch { }
       }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }.Start();
+      put(0);
     };
     var wait = new System.Windows.Forms.Timer { Interval = 180 };
     wait.Tick += (s, e) => { wait.Stop(); fill(); };
